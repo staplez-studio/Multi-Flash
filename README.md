@@ -1,3 +1,7 @@
+
+<p align="center">
+  <img src="https://github.com/staplez-studio/BluePill_Extra_Applications/blob/main/github-banner-1024x512.png?raw=true" alt="Staplez Studio Banner" width="85%" />
+</p>
 <div align="center">
 
 # PJ26 Dual Firmware
