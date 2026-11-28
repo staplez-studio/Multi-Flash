@@ -4,7 +4,7 @@
 </p>
 <div align="center">
 
-# PJ26 Dual Firmware
+# PJ26 Dual Flasher Firmware
 ### USB-serial adapter + USBi (SigmaStudio) in one flash, switched with the SW2 button
 **By [Staplez Studio](https://github.com/staplez-studio)** · DX-SMART DX-PJ26 (STM32F103C8T6)
 
