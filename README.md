@@ -1,14 +1,26 @@
-
-<p align="center">
-  <img src="https://github.com/staplez-studio/BluePill_Extra_Applications/blob/main/github-banner-1024x512.png?raw=true" alt="Staplez Studio Banner" width="85%" />
-</p>
 <div align="center">
 
-# PJ26 Dual Flasher Firmware
-### USB-serial adapter + USBi 2 in one flasher, switched with the SW2 button
-**By [Staplez Studio](https://github.com/staplez-studio)** · DX-SMART DX-PJ26 (STM32F103C8T6)
+[![Staplez Studio Banner](https://github.com/staplez-studio/BluePill_Extra_Applications/raw/main/github-banner-1024x512.png?raw=true)](https://github.com/staplez-studio/BluePill_Extra_Applications)
+
+# PJ26 Dual Flasher: Serial Adapter + USBi
+### One firmware image, two tools, switched with the SW2 button · DX-SMART PJ26
+
+**Turn a spare DX-SMART PJ26 (STM32F103C8T6) into a USB-serial adapter for flashing an ESP32-CAM, and into an Analog Devices USBi for programming the audio board's SigmaDSP from SigmaStudio, in a single flash.**
+
+![MCU](https://img.shields.io/badge/MCU-STM32F103C8T6-03234B)
+![Board](https://img.shields.io/badge/board-DX--SMART%20PJ26-informational)
+![USB](https://img.shields.io/badge/USB-native%20CDC--ACM%20%2B%20USBi-brightgreen)
+![Image](https://img.shields.io/badge/flash%20image-46.8%20KB-lightgrey)
+![Licence](https://img.shields.io/badge/licence-free%20for%20personal%20use-yellowgreen)
+![Hardware tested](https://img.shields.io/badge/hardware%20tested-combined%20image%20not%20yet-orange)
+
+[Which flasher](#which-flasher-for-which-board) · [How it works](#how-it-works) · [SW2 button](#sw2-button) · [Screens](#screens) · [Pins](#pins-in-each-mode) · [Flashing](#flashing) · [Building](#building) · [OS](#staplez-studio-os-integration) · [Credits](#credits-and-licence)
+
+**By [Staplez Studio](https://github.com/staplez-studio)** · Repository: [github.com/staplez-studio](https://github.com/staplez-studio) · Licence: [LICENSE.md](LICENSE.md)
 
 </div>
+
+---
 
 One `.hex` file puts **two firmwares** on a PJ26 board. **Hold the SW2 button for about 2 seconds** (a progress bar shows on the OLED) and the board restarts as the other one. A quick **tap** flips the screen between the pin guide and the detailed status page. The last mode is remembered when you unplug it.
 
@@ -17,7 +29,19 @@ One `.hex` file puts **two firmwares** on a PJ26 board. **Hold the SW2 button fo
 | **Serial adapter** (default) | A USB serial (COM) port | 3.3 V USB-to-serial adapter with ESP32 auto-reset, for flashing an ESP32-CAM and general serial work. Details: [docs/SERIAL_ADAPTER.md](docs/SERIAL_ADAPTER.md) |
 | **USBi** | *Analog Devices USBi* (0456:7031) | Lets SigmaStudio program a SigmaDSP (ADAU1701/1401) over I2C or SPI. Details: [docs/usbi/](docs/usbi/) and the [USBi_BluePill](https://github.com/staplez-studio/USBi_BluePill) repository |
 
-> **Status: built and checked on a PC, not yet run on a real board.** Both original firmwares are unchanged apart from the mode switch described below. The first run on hardware is the real test. Please report what you see.
+> **Honest status:** the serial adapter on its own was confirmed on a real PJ26 (the firmware starts, the OLED works, the PC detects the USB device). This combined image, the mode switch and the new screens are built and checked on a PC only, not yet run on a board. The first run on hardware is the real test. Please report what you see.
+
+## Which flasher for which board
+Use each flasher for its intended job, and do not flash a board with the wrong one.
+
+| Board you want to program | Use this mode | Why |
+|---|---|---|
+| **ESP32-CAM** | **Serial adapter** (the PC sees a COM port) | Flashes the cam's firmware with the Arduino IDE or `esptool`. |
+| **Audio board** (SigmaDSP ADAU1401 / 1701) | **USBi** (the PC sees an *Analog Devices USBi*) | SigmaStudio writes the DSP program over I2C or SPI. |
+
+Plug in only the board you are flashing, and **unplug the cam or audio board again when you are done**. Neither should stay connected while the other flasher is running.
+
+The OS is a separate project. When the board runs Staplez Studio OS, the cam is wired to its own pins; see [Staplez Studio OS integration](#staplez-studio-os-integration).
 
 ## How it works
 ```text
@@ -30,17 +54,18 @@ Reset / power-up
  serial adapter (0x08001000)                              USBi (0x08005000)
  hold SW2 ~1.8 s -> save "USBi" and reset            hold SW2 ~1.8 s -> save "serial adapter" and reset
 ```
-- **Launcher** (328 bytes): chooses the mode and forces the USB re-connect. The board has a fixed 1.5 kOhm pull-up on D+, so without the 150 ms pulse the PC would never notice the change.
+- **Launcher** (632 bytes): chooses the mode and forces the USB re-connect. The board has a fixed 1.5 kOhm pull-up on D+, so without the 150 ms pulse the PC would never notice the change.
 - **One mode at a time.** After a switch the chip restarts, so every pin goes back to its power-up state before the other firmware sets up its own.
 - **Saved mode:** one 1 KB flash page (`0x0800FC00`) holds the last mode. If nothing is saved yet, the board starts as the **serial adapter**. A full chip erase forgets the saved mode.
 - **If a mode will not start** (damaged or missing), the launcher falls back to the other one.
 
 | Flash address | Size used | Contents |
 |---|---|---|
-| `0x08000000` | 328 B of 4 KB | Launcher |
-| `0x08001000` | 14.8 KB of 16 KB | Serial adapter (includes the screens) |
-| `0x08005000` | 26.5 KB of 43 KB | USBi (includes the screens) |
+| `0x08000000` | 632 B of 4 KB | Launcher |
+| `0x08001000` | 14.5 KB of 16 KB | Serial adapter (includes the screens) |
+| `0x08005000` | 26.3 KB of 43 KB | USBi (includes the screens) |
 | `0x0800FC00` | 1 KB | Saved mode |
+| `0x08010000` | up to 64 KB | Staplez Studio OS (optional; see the OS section) |
 
 ## SW2 button
 SW2 is on **PB12** and is already on the board; nothing to wire. SW1 is the reset button and is not used for switching. The firmware works out whether the button pulls the pin low or high, so it copes with either wiring. After a switch the new firmware is told the polarity by the old one (through a backup register), so you can keep holding SW2 until the restart without it being mistaken for a new press: it waits until you let go once. **After a plain power-up or reset, do not hold SW2** (the idle level is read at that moment).
@@ -54,7 +79,7 @@ SW2 is the only control, and it does three things:
 | **During a flash** | Ignored on purpose, so a bump cannot interrupt a flash or download. |
 
 ## Screens
-Both firmwares share one screen flow, drawn for a board turned a quarter turn clockwise (USB-C at the top):
+Both firmwares share one screen flow, drawn landscape at 128x64, the same direction as the Staplez Studio OS:
 
 | Screen | When | What it shows |
 |---|---|---|
@@ -78,19 +103,19 @@ Only one mode runs at a time, but the headers are shared, so what you wire to th
 | PA11 / PA12 | USB D- / D+ (breakout board, plus 1.5 kOhm PA12 to 3V3) | Same, same wiring |
 | PA0 / PA1 | not used | I2C SCL / SDA to the DSP |
 | PA2 / PA3 | UART TX / RX to the target | PA2: debug log (log builds only). PA3: target reset (open-drain) |
-| PA4 / PA5 | GPIO0 / EN of the ESP32 (open-drain) | SPI chip-select 1 / SPI clock |
+| PA4 / PA5 | not used (level-meter input in the OS) | SPI chip-select 1 / SPI clock |
+| PB13 / PB15 | GPIO0 / EN of the ESP32 (open-drain) | not used |
 | PA6 / PA7 | not used | SPI MISO / MOSI |
-| PB0 / PB1 | OLED SCL / SDA (1.3" 0x3C) | SPI chip-select 2 / 3 |
+| PB0 / PB1 | not used | SPI chip-select 2 / 3 |
 | PB10 | not used | SPI chip-select 4 |
 | PB11 | Blue LED (data activity) | Blue LED (heartbeat) |
 | PB12 | SW2 button | SW2 button |
-| PB13 / PB14 | not used | OLED SCL / SDA (1.3" 0x3C) |
+| PB8 / PB9 | OLED SCL / SDA (1.3" 0x3C) | OLED SCL / SDA (same wiring, same as the Staplez Studio OS) |
 | PC13 / PC14 / PC15 | not used | SPI chip-select 5, AUX1, AUX2 |
 
-**Things to watch when both are wired at once**
-- An ESP32-CAM on PA2-PA5 is only disturbed in USBi mode when you use **SPI** (PA5 clocks, PA4 is chip-select) or the **target reset** (PA3). I2C use (PA0/PA1) does not touch it.
-- An OLED on PB0/PB1 (adapter) sees the SPI chip-select 2/3 lines in USBi mode. They idle high, which an I2C display ignores, but do not use chip-selects 2 and 3 with it connected.
-- The two screens are on different pins (PB0/PB1 and PB13/PB14). Fit one or both.
+**Things to know**
+- The cam is connected only while you flash it, and the audio board only while you flash it, so the shared pins never meet two devices at once. Use each flasher for its own board.
+- One OLED on PB8/PB9 serves the OS, the serial adapter and USBi.
 - Both firmwares use the same USB breakout board on PA11/PA12 and the same 1.5 kOhm resistor, so nothing is re-wired when you switch.
 
 ## Flashing
@@ -108,7 +133,7 @@ Use the PJ26's **own USB-C** (the CH340). The USB breakout cable on PA11/PA12 mu
 
 Flash the whole file every time. It contains all three parts. The saved-mode page is not in the file, so your last mode survives a re-flash.
 
-`pj26_dual.hex`: 117792 bytes, SHA-256 `7bbe85bcd5f1a8ca33a557487293ac27e81c7f9d21d8a211a9f57052f3701b3f`
+`pj26_dual.hex`: 114140 bytes, SHA-256 `441f2a37219c902d814bc04298a71a9e62ac0c0947d42aa26fb6370b987c1de2` (launcher + serial adapter + USBi, no OS)
 
 ## Building
 Needs `clang`, `ld.lld`, `llvm-objcopy` (LLVM) and Python 3. No ST or Arm toolchain is required.
@@ -116,7 +141,7 @@ Needs `clang`, `ld.lld`, `llvm-objcopy` (LLVM) and Python 3. No ST or Arm toolch
 ./build.sh          # builds all three parts and writes prebuilt/pj26_dual.hex and .bin
 ```
 ```text
-launcher/   launcher.c, link.ld         the 328-byte boot stage
+launcher/   launcher.c, link.ld         the 632-byte boot stage
 adapter/    serial adapter source       linked at 0x08001000, vector table moved there
 usbi/       USBi source (ST HAL)        linked at 0x08005000, built without libc (common/rt.c supplies memcpy/memset)
 common/     modeswitch.h, rt.c          button, flash page save and restart; tiny C runtime
@@ -158,3 +183,9 @@ Original work by Staplez Studio: the USBi firmware ([USBi_BluePill](https://gith
 The adapter's 5x7 font table (`adapter/font5x7.h`) was supplied with the project: Staplez Studio to confirm its origin.
 
 *Analog Devices, USBi, SigmaDSP, SigmaStudio, STM32, STMicroelectronics, WCH and CH340 are trademarks of their owners. This project is independent and is not affiliated with or endorsed by any of them.*
+
+## Staplez Studio OS integration
+Staplez Studio OS is its own project; this image only adds a launcher so the OS and the two flashers share one chip. Flash map: launcher 0x08000000, serial adapter 0x08001000, USBi 0x08005000, mode page 0x0800FC00, OS 0x08010000 (64 KB, boots by default).
+Build the OS in CubeIDE (linked at 0x08010000), then merge: `OS_BIN=path/to/os.bin ./build.sh` produces `pj26_all.hex`.
+In the OS, the **Flasher** app has two pages (serial / USBi) switched with the IR remote left/right; BACK returns to the menu, START restarts into the chosen flasher. With the OS installed the choice is one-shot: a reset or replug returns to the OS. Hold SW2 inside a flasher to switch to the other one.
+Not yet tested on hardware: OLED fast I2C timing, flash-detection thresholds, launcher one-shot, PB8/PB9 sharing.
