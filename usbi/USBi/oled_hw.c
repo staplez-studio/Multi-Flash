@@ -3,8 +3,8 @@
 #ifndef OLED_I2C_HZ
 #define OLED_I2C_HZ 400000u
 #endif
-#define OSCL GPIO_PIN_13
-#define OSDA GPIO_PIN_14
+#define OSCL GPIO_PIN_8
+#define OSDA GPIO_PIN_9
 #define SCL_H() (GPIOB->BSRR = OSCL)
 #define SCL_L() (GPIOB->BRR  = OSCL)
 #define SDA_H() (GPIOB->BSRR = OSDA)
