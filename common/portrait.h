@@ -1,10 +1,8 @@
-/* portrait.h - drawing for the Staplez Studio screens, shared by the serial adapter and the USBi firmware.
+/* portrait.h - drawing and glass update for the Staplez Studio screens (kept under this name; the screens are now landscape).
  *
- * The pictures are drawn upright on a 64 x 128 portrait canvas (x 0..63, y 0..127) and sent to a 128 x 64 panel
- * mounted with the board turned a quarter turn clockwise (the PJ26's USB-C at the top):
- *     panel column = portrait y,   panel row = 63 - portrait x.
- * Only pages/column ranges that changed since the last send are written, so an animation costs a few hundred I2C bytes per frame
- * and the USB loop keeps running. Each firmware's OLED driver provides oled_write_span().                                   */
+ * The canvas is the OLED itself, 128 x 64, x to the right and y down, exactly like the Staplez Studio OS. Only the pages/column ranges
+ * that changed since the last send are written, so an animation costs a few hundred I2C bytes per frame and the USB loop keeps running.
+ * Each firmware's OLED driver provides oled_write_span().                                                                           */
 #pragma once
 #include <stdint.h>
 #include "pg_font.h"
@@ -20,33 +18,32 @@ static uint8_t pg_next;
 static void pg_clear(void) { for (int p = 0; p < 8; p++) for (int c = 0; c < 128; c++) pg_fb[p][c] = 0; }
 static void pg_put(int x, int y, int v)
 {
-  if ((unsigned)x > 63u || (unsigned)y > 127u) return;
-  uint8_t *b = &pg_fb[(63 - x) >> 3][y]; uint8_t m = (uint8_t)(1u << ((63 - x) & 7));
+  if ((unsigned)x > 127u || (unsigned)y > 63u) return;
+  uint8_t *b = &pg_fb[y >> 3][x]; uint8_t m = (uint8_t)(1u << (y & 7));
   if (v) *b |= m; else *b &= (uint8_t)~m;
 }
 static void pg_rect(int x0, int y0, int x1, int y1, int v) { for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) pg_put(x, y, v); }
 static void pg_outline(int x0, int y0, int x1, int y1) { pg_rect(x0, y0, x1, y1, 1); pg_rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, 0); }
 
 static int pg_len(const char *s) { int n = 0; while (s[n]) n++; return n; }
-static int pg_text5(int x, int y, const char *s, int v)       /* 5x7 font, advance 6 */
+static int pg_w5(const char *s, int sc) { return 6 * sc * pg_len(s) - sc; }
+static int pg_w4(const char *s) { return 4 * pg_len(s) - 1; }
+static void pg_text5(int x, int y, const char *s, int sc, int v)       /* 5x7 font, advance 6, scale sc */
 {
-  for (; *s; s++, x += 6) {
+  for (; *s; s++, x += 6 * sc) {
     unsigned ch = (unsigned char)*s; if (ch < 32 || ch > 126) continue;
-    for (int c = 0; c < 5; c++) for (int r = 0; r < 7; r++) if ((font5x7[ch - 32][c] >> r) & 1) pg_put(x + c, y + r, v);
+    for (int c = 0; c < 5; c++) for (int r = 0; r < 7; r++) if ((font5x7[ch - 32][c] >> r) & 1) pg_rect(x + c * sc, y + r * sc, x + c * sc + sc - 1, y + r * sc + sc - 1, v);
   }
-  return x;
 }
-static int pg_text4(int x, int y, const char *s, int v)       /* 3x5 font, advance 4 */
+static void pg_text4(int x, int y, const char *s, int v)               /* 3x5 font, advance 4 */
 {
   for (; *s; s++, x += 4) {
     unsigned ch = (unsigned char)*s; if (ch < 32 || ch > 90) continue;
     for (int r = 0; r < 5; r++) for (int c = 0; c < 3; c++) if ((pg_g5[ch - 32][r] >> (2 - c)) & 1) pg_put(x + c, y + r, v);
   }
-  return x;
 }
-static void pg_c5(int y, const char *s) { pg_text5((64 - (6 * pg_len(s) - 1)) / 2, y, s, 1); }   /* centred on the canvas */
-static void pg_c4(int y, const char *s) { pg_text4((64 - (4 * pg_len(s) - 1)) / 2, y, s, 1); }
-static void pg_blit(const uint8_t *panel_pages) { for (int p = 0; p < 8; p++) for (int c = 0; c < 128; c++) pg_fb[p][c] = panel_pages[p * 128 + c]; }
+static void pg_c5(int y, const char *s, int sc) { pg_text5((128 - pg_w5(s, sc)) / 2, y, s, sc, 1); }   /* centred on the glass */
+static void pg_c4(int y, const char *s) { pg_text4((128 - pg_w4(s)) / 2, y, s, 1); }
 
 /* Send one changed span (at most one page) to the glass. Returns 1 if something was sent, 0 if the glass is up to date. */
 static int pg_step(void)

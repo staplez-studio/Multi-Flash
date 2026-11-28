@@ -84,7 +84,7 @@ Both firmwares share one screen flow, drawn landscape at 128x64, the same direct
 | Screen | When | What it shows |
 |---|---|---|
 | **Boot** | First 1.6 s after power-up or a switch | `STARTING SERIAL FLASHER` or `STARTING FLASHER EMULATOR`, the computer-board-target animation and `LOADING...`. It then goes straight into the last mode with no choice to make |
-| **Pin guide** | Resting screen | The approved pin guide with a live USB line at the bottom: `USB WAITING`, `USB CONNECTING`, `USB READY`, then `PORT OPEN` (adapter) or `USB ACTIVE` (USBi) |
+| **Pin guide** | Resting screen | The pin guide. The USB state sits at the top right (`WAITING`, `CONNECT`, `READY`, then `PORT OPEN` on the adapter or `ACTIVE` on USBi), and two hints sit at the bottom in both modes: `TAP SW2: INFO` and `HOLD SW2: SWITCH EMULATOR` |
 | **Status page** | Tap SW2 | The detailed text page (adapter: USB state, baud, DTR/RTS, byte counters. USBi: bus, last write/read, counters) |
 | **Flashing** | A flash or download is running | `FLASHING / DO NOT UNPLUG`, data packets going from a small computer through the board to the target, and a live `SENT 000 KB` counter (switches to MB above 999 KB) |
 | **All done** | About 2 s after the data stops | `ALL DONE! DISCONNECT DEVICE`, then back to the pin guide after about 20 s or a tap |
@@ -133,7 +133,7 @@ Use the PJ26's **own USB-C** (the CH340). The USB breakout cable on PA11/PA12 mu
 
 Flash the whole file every time. It contains all three parts. The saved-mode page is not in the file, so your last mode survives a re-flash.
 
-`pj26_dual.hex`: 114140 bytes, SHA-256 `441f2a37219c902d814bc04298a71a9e62ac0c0947d42aa26fb6370b987c1de2` (launcher + serial adapter + USBi, no OS)
+`pj26_dual.hex`: 114272 bytes, SHA-256 `398eca2bfcf9a07dce03db112554ae17a1eb0ff907745f5cc252ad89ecec9cdf` (launcher + serial adapter + USBi, no OS)
 
 ## Building
 Needs `clang`, `ld.lld`, `llvm-objcopy` (LLVM) and Python 3. No ST or Arm toolchain is required.

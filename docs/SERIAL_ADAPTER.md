@@ -40,7 +40,7 @@ No USB-serial chip is used: the STM32 talks USB itself on PA11/PA12 and shows up
 - **Baud rate follows the PC** (1200 to 2,000,000 requested; keep it at or below 460800).
 - **1.3" SH1106 OLED** status screen: USB state, baud, DTR/RTS, boot-pin lines, byte counters, and start-up failure messages.
 - About 6.5 KB, no libraries, no HAL. Built with clang and lld.
-- Uses only the pins **PA2, PA3, PA4, PA5, PA11, PA12, PB0, PB1, PB11 and 3V3**.
+- Uses only the pins **PA2, PA3, PA11, PA12, PB8, PB9, PB11, PB13, PB15 and 3V3**.
 
 ## How it works
 ```mermaid
@@ -48,20 +48,20 @@ flowchart LR
     PC["PC<br/>COM port"] <-- "USB D+/D-<br/>PA12 / PA11" --> MCU["STM32F103<br/>(PJ26)"]
     MCU -- "PA2 TX" --> RX["ESP32-CAM<br/>U0R"]
     TX["ESP32-CAM<br/>U0T"] -- "PA3 RX" --> MCU
-    MCU -- "PA4 open-drain" --> IO0["ESP32 GPIO0"]
-    MCU -- "PA5 open-drain" --> EN["ESP32 reset"]
-    MCU -- "PB0 SCL / PB1 SDA" --> OLED["SH1106 OLED"]
+    MCU -- "PB13 open-drain" --> IO0["ESP32 GPIO0"]
+    MCU -- "PB15 open-drain" --> EN["ESP32 reset"]
+    MCU -- "PB8 SCL / PB9 SDA" --> OLED["SH1106 OLED"]
 ```
 
 DTR and RTS from the PC map to the ESP32 pins like this (the circuit esptool expects):
 
-| PC lines | PA4 (ESP32 GPIO0) | PA5 (ESP32 reset) | Purpose |
+| PC lines | PB13 (ESP32 GPIO0) | PB15 (ESP32 reset) | Purpose |
 |---|---|---|---|
 | RTS only | released | pulled **low** | reset the chip |
 | DTR only | pulled **low** | released | boot loader mode |
 | both, or neither | released | released | run |
 
-PA4 and PA5 are open-drain: they only ever pull low or let go, never drive high.
+PB13 and PB15 are open-drain: they only ever pull low or let go, never drive high.
 
 ## Pins
 | Pin | Function | Direction | Notes |
@@ -70,14 +70,14 @@ PA4 and PA5 are open-drain: they only ever pull low or let go, never drive high.
 | PA12 | USB D+ | PC to board | USB cable D+, **plus a 1.5 kΩ resistor to 3V3** |
 | PA2 | USART2 TX | out | To the target's RX (ESP32-CAM U0R, GPIO3) |
 | PA3 | USART2 RX | in | From the target's TX (ESP32-CAM U0T, GPIO1). 3.3 V only |
-| PA4 | Boot control | open-drain out | ESP32 GPIO0 |
-| PA5 | Reset control | open-drain out | ESP32 reset (optional wire) |
-| PB0 | OLED SCL | open-drain out | Bit-banged I2C, module pull-ups |
-| PB1 | OLED SDA | open-drain I/O | |
+| PB13 | Boot control | open-drain out | ESP32 GPIO0 |
+| PB15 | Reset control | open-drain out | ESP32 reset (optional wire) |
+| PB8 | OLED SCL | open-drain out | Bit-banged I2C, module pull-ups |
+| PB9 | OLED SDA | open-drain I/O | |
 | PB11 | Status LED | out | The PJ26's blue LED, lit while bytes pass |
 | 3V3 / GND | OLED power, common ground | | |
 
-> PA2 to PA5 and PB0/PB1 are **not 5 V tolerant**. Never connect a 5 V signal to them.
+> PA2 and PA3 are **not 5 V tolerant**. Never connect a 5 V signal to them.
 
 ## Wiring
 ```
@@ -90,17 +90,17 @@ PA4 and PA5 are open-drain: they only ever pull low or let go, never drive high.
  GND ------------------->  GND  ---------------------->  GND
                            PA2  ---------------------->  U0R (GPIO3)
                            PA3  <----------------------  U0T (GPIO1)
-                           PA4  ---------------------->  GPIO0
-                           PA5  ---------------------->  reset button pad (optional)
+                           PB13  ---------------------->  GPIO0
+                           PB15  ---------------------->  reset button pad (optional)
                                                          5V  <- its own 5 V supply
- OLED:  VCC=3V3   GND   SCL=PB0   SDA=PB1
+ OLED:  VCC=3V3   GND   SCL=PB8   SDA=PB9
 ```
 
 - **The 1.5 kΩ resistor** goes between PA12 and 3V3. It is a side branch: the D+ wire runs straight to PA12, one resistor leg joins at PA12, the other leg goes to 3V3. It is what tells the PC a USB device is present; without it nothing is detected.
 - **USB-C breakout orientation:** most breakouts connect only one of the plug's two D+/D- pairs. If nothing is detected, flip the plug over.
 - **Power the adapter** from its own USB-C (the CH340 stays unused), and leave the data cable's VBUS unconnected so two supplies do not meet. Alternatively feed 5 V from the data cable into the board's 5V pad and leave the USB-C empty. Do not use both.
 - **Power the ESP32-CAM** from its own 5 V source with a common ground. Its Wi-Fi bursts are too much for the PJ26's 3.3 V regulator. Add 470 to 1000 µF at its 5 V pin.
-- **Reset wire:** the AI-Thinker ESP32-CAM has no EN pin on its headers. For hands-off uploads, solder a wire from PA5 to one pad of the cam's reset button. Without it, press the reset button by hand when the upload starts.
+- **Reset wire:** the AI-Thinker ESP32-CAM has no EN pin on its headers. For hands-off uploads, solder a wire from PB15 to one pad of the cam's reset button. Without it, press the reset button by hand when the upload starts.
 
 ## Quick start
 1. Build or take the prebuilt file from [`firmware/prebuilt/`](firmware/prebuilt/).
@@ -172,7 +172,7 @@ Leave the BOOT0 jumper where it is. You never need to move it. Take off anything
 Flash the `.hex` with STM32CubeProgrammer (SWD: 3V3, GND, PA13 SWDIO, PA14 SWCLK), or `st-flash write pj26_usb_native.bin 0x8000000`. PA13/PA14 are not used by this firmware, so the ST-Link keeps working.
 
 ## Using it
-**1. Flash an ESP32-CAM from the Arduino IDE.** Board *AI Thinker ESP32-CAM*, select the new COM port, Upload Speed **460800 or lower**, press Upload. With the PA5 wire it is hands-off; otherwise press the cam's reset when the IDE says "Connecting...". Press reset again afterwards to run the sketch.
+**1. Flash an ESP32-CAM from the Arduino IDE.** Board *AI Thinker ESP32-CAM*, select the new COM port, Upload Speed **460800 or lower**, press Upload. With the PB15 wire it is hands-off; otherwise press the cam's reset when the IDE says "Connecting...". Press reset again afterwards to run the sketch.
 
 **2. Flash with esptool.**
 ```sh
@@ -191,9 +191,9 @@ Anything with a **3.3 V UART that needs 8 data bits, no parity, 1 stop bit, at 4
 
 | Device or family | How | Notes |
 |---|---|---|
-| **ESP32-CAM (AI Thinker)** | Arduino IDE or `esptool` | Hands-off with PA4 to GPIO0 and PA5 to EN; otherwise hold the boot button / tap reset by hand. The main use of this adapter. |
+| **ESP32-CAM (AI Thinker)** | Arduino IDE or `esptool` | Hands-off with PB13 to GPIO0 and PB15 to EN; otherwise hold the boot button / tap reset by hand. The main use of this adapter. |
 | **ESP32 boards** (DevKit, WROOM, WROVER, S2, S3, C3 and similar with GPIO0 and EN) | Arduino IDE, `esptool`, ESP-IDF, PlatformIO | Same wiring. Boards with their own USB port don't need it, but it works. |
-| **ESP8266** (ESP-01, NodeMCU, Wemos D1 mini, ESP-12) | Arduino IDE, `esptool` | GPIO0 low to flash, so the PA4 wiring works the same way. Use 460800 or lower. |
+| **ESP8266** (ESP-01, NodeMCU, Wemos D1 mini, ESP-12) | Arduino IDE, `esptool` | GPIO0 low to flash, so the PB13 wiring works the same way. Use 460800 or lower. |
 | **ESP-AT modules** | Terminal at 115200 8N1 | Send AT commands; also flash new AT firmware with `esptool`. |
 | **Arduino-style AVR boards with a serial boot loader** (Uno, Nano, Pro Mini, Mega) | Arduino IDE, `avrdude` | The 8N1 link is fine, but there is **no auto-reset**: press reset as the upload starts. 3.3 V boards only, or use a level shifter for 5 V ones. |
 | **ATtiny / ATmega with a UART boot loader** (Optiboot, Urboot, MiniCore) | `avrdude` | Same as above. |
@@ -208,7 +208,7 @@ Only the first rows have been designed and checked against this firmware. The ot
 ## OLED status screen
 
 > **In the dual firmware** (`pj26-dual-firmware`) this text screen is the **status page**: tap SW2 to flip to it. The resting screen is the pin guide, with boot, flashing, all-done and switching screens around it. See the README there.
-Optional 1.3" **SH1106 128x64 I2C** module (address 0x3C) on PB0/PB1. If none answers, the adapter runs without it.
+Optional 1.3" **SH1106 128x64 I2C** module (address 0x3C) on PB8/PB9. If none answers, the adapter runs without it.
 
 ```
 PJ26 USB-SERIAL
@@ -254,7 +254,7 @@ The screen starts first, before the 72 MHz clock, so start-up problems appear on
 
 | Pair | SCL | SDA |
 |---|---|---|
-| A (this adapter) | PB0 | PB1 |
+| A (this adapter) | PB8 | PB9 |
 | B (the Staplez OS main firmware) | PB8 | PB9 |
 
 Slow blinks per group: **1** = display at 0x3C, **2** = display at 0x3D, **3** = nothing answered, **4** = SCL stuck low, **5** = SDA stuck low. The pair that is not wired reads 3, 4 or 5: ignore it.
@@ -273,7 +273,7 @@ This is a plain USB-to-serial (CDC) adapter with one 3.3 V UART and two control 
 | Flash anything else whose boot loader needs **parity, 7 data bits or 9 data bits** | Same reason: only 8 data bits, no parity. |
 | Flash an **Arduino Uno / Nano / Pro Mini / Mega** (AVR with auto-reset on DTR) | DTR here pulls the **IO0 (boot) pin**, not a reset line, so the board will not reset by itself. Press its reset button just as the upload starts. |
 | Flash an **ESP8266 / ESP32** at **921600 baud or faster** | Limit is **460800**. Pick 460800 or lower in the Arduino IDE or `esptool`. |
-| Flash an **ESP8266 / ESP32** whose EN and GPIO0 are not wired to PA5 / PA4 | Auto-reset only works through those two pins. Otherwise hold BOOT and tap reset by hand. |
+| Flash an **ESP8266 / ESP32** whose EN and GPIO0 are not wired to PB15 / PB13 | Auto-reset only works through those two pins. Otherwise hold BOOT and tap reset by hand. |
 | Use a device that needs **RTS/CTS flow control** (some Bluetooth and Wi-Fi modules, modems, fast data loggers) | No hardware flow control. RTS and DTR are used as the boot and reset outputs. |
 | Use a device that needs a **break signal** or **2 stop bits** (DMX512, LIN, some industrial and lab gear) | Break is not sent, and stop bits are ignored (always 1). |
 | Flash or program over **SPI, I2C, JTAG or SWD**: SPI flash chips (the CH341A kind), AVR ISP, FT232H / FT2232 MPSSE programmers, J-Link | It is a UART only. There is no MPSSE or bit-bang mode. |
@@ -294,10 +294,10 @@ This is a plain USB-to-serial (CDC) adapter with one 3.3 V UART and two control 
 | Works only one way round | A USB-C breakout usually wires only one of the plug's two D+/D- pairs, so the cable must be plugged in the right orientation. If the screen shows `USB: CONNECTING` and never `READY`, flip the plug |
 | The PC does not see any new device | 1.5 kΩ from PA12 to 3V3; D+ and D- not swapped; a data cable (not charge-only); the screen says `CLOCK 72MHZ OK` |
 | "Unknown device" or no COM port | Windows 10 and later load the serial driver automatically; Windows 7/8 need a CDC driver |
-| Upload fails at "Connecting..." | PA2 to U0R and PA3 to U0T (crossed); common ground; press the cam's reset by hand if PA5 is not wired; GPIO0 low during the upload |
+| Upload fails at "Connecting..." | PA2 to U0R and PA3 to U0T (crossed); common ground; press the cam's reset by hand if PB15 is not wired; GPIO0 low during the upload |
 | Garbage characters | Baud mismatch |
 | The cam resets during upload | Cam not on its own 5 V supply; add 470 to 1000 µF at its 5 V pin |
-| OLED blank | Run the diagnostic; check address 0x3C, SCL on PB0, SDA on PB1, VCC on 3V3, and that GND is a real ground |
+| OLED blank | Run the diagnostic; check address 0x3C, SCL on PB8, SDA on PB9, VCC on 3V3, and that GND is a real ground |
 
 ## Repository layout
 ```

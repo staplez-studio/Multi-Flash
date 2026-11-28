@@ -2,11 +2,11 @@
 #include "../common/font5x7.h"
 typedef uint32_t u32; typedef uint8_t u8;
 #define REG(a) (*(volatile u32 *)(a))
-#define GPIOB_CRL  REG(0x40010C00)
+#define GPIOB_CRH  REG(0x40010C04)
 #define GPIOB_IDR  REG(0x40010C08)
 #define GPIOB_BSRR REG(0x40010C10)
-#define SCL 0
-#define SDA 1
+#define SCL 8                                   /* PB8, PB9: same wiring as the Staplez Studio OS */
+#define SDA 9
 #define ADDR 0x3C
 
 static u8 present;
@@ -35,7 +35,7 @@ static void wait_ms(u32 ms);
 
 int oled_init(void)
 {
-    GPIOB_CRL = (GPIOB_CRL & ~0xFFu) | 0x66u;   /* PB0, PB1: open-drain outputs, 2 MHz (external pull-ups on the module) */
+    GPIOB_CRH = (GPIOB_CRH & ~0xFFu) | 0x66u;   /* PB8, PB9: open-drain outputs, 2 MHz (external pull-ups on the module) */
     GPIOB_BSRR = (1u << SCL) | (1u << SDA);
     wait_ms(50);
     i2c_start(); present = (u8)i2c_byte(ADDR << 1); i2c_stop();

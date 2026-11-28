@@ -1,10 +1,14 @@
 /* modeswitch.h - SW2 (PB12) mode switch, shared by the launcher, the serial adapter and the USBi firmware.
  *
- * Flash map (STM32F103C8T6, 64 KB):
+ * Flash map (STM32F103C8T6; the first 64 KB are enough for the two flashers, the OS needs the second 64 KB):
  *   0x08000000  launcher          4 KB   picks the mode, forces a USB re-connect, jumps to the app
  *   0x08001000  serial adapter   16 KB
  *   0x08005000  USBi             43 KB
- *   0x0800FC00  mode page         1 KB   remembers the last mode over power-off
+ *   0x0800FC00  mode page         1 KB   the flasher to start next
+ *   0x08010000  Staplez Studio OS 64 KB  optional; boots by default. The OS app writes the mode page and restarts into a flasher.
+ *
+ * With the OS installed a saved flasher mode is used ONCE: the launcher consumes the page, so a reset or replug returns to the OS.
+ * Without the OS the saved mode stays (the board keeps starting as the last flasher you used).
  *
  * Register-level code only, so it works next to the ST HAL and next to the bare-metal adapter. */
 #pragma once
@@ -15,6 +19,7 @@
 #define MS_BASE_LAUNCHER  0x08000000u
 #define MS_BASE_ADAPTER   0x08001000u
 #define MS_BASE_USBI      0x08005000u
+#define MS_BASE_OS        0x08010000u
 #define MS_MODE_PAGE      0x0800FC00u
 #define MS_MAGIC          0x4D44u              /* "MD": the page holds a saved mode */
 #define MS_DEFAULT_MODE   MS_MODE_ADAPTER      /* used when nothing has been saved yet */
@@ -35,6 +40,11 @@
 #define MS_BKP_DR1        MS_REG(0x40006C04u)     /* backup register: survives the restart, carries the SW2 polarity to the next firmware */
 #define MS_HINT_MAGIC     0xB0A0u                 /* upper 15 bits of the hint, bit 0 = SW2 pressed level */
 
+static inline int ms_page_valid(void)
+{
+  const volatile uint16_t *p = (const volatile uint16_t *)MS_MODE_PAGE;
+  return p[0] == MS_MAGIC && p[1] <= MS_MODE_USBI;
+}
 static inline uint32_t ms_saved_mode(void)
 {
   const volatile uint16_t *p = (const volatile uint16_t *)MS_MODE_PAGE;
@@ -67,9 +77,25 @@ static inline int ms_button_down(void)
 
 static inline void ms_flash_wait(void) { while (MS_FLASH_SR & 1u) { } }
 
+/* Erase the mode page (used by the launcher to make a saved flasher mode one-shot). HSI must be running. */
+static inline void ms_page_erase(void)
+{
+  if (MS_FLASH_CR & (1u << 7)) { MS_FLASH_KEYR = 0x45670123u; MS_FLASH_KEYR = 0xCDEF89ABu; }
+  ms_flash_wait();
+  MS_FLASH_SR = (1u << 5) | (1u << 4) | (1u << 2);
+  MS_FLASH_CR |= (1u << 1); MS_FLASH_AR = MS_MODE_PAGE; MS_FLASH_CR |= (1u << 6);
+  ms_flash_wait();
+  MS_FLASH_CR &= ~(1u << 1);
+  MS_FLASH_CR |= (1u << 7);
+}
+
 /* Save the mode and restart the chip. Returns only if the flash write failed (the chip then keeps running). */
 static inline void ms_switch_to(uint32_t mode)
 {
+#ifdef MS_HOST_TEST                                    /* PC tests: record the request instead of touching the chip */
+  extern void ms_host_switch(uint32_t);
+  ms_host_switch(mode); return;
+#else
   __asm volatile ("cpsid i" ::: "memory");
   ms_hint_open(); MS_BKP_DR1 = MS_HINT_MAGIC | ms_active_level;
   MS_RCC_CR |= 1u; while (!(MS_RCC_CR & 2u)) { }        /* flash programming needs the internal oscillator (HSI) running */
@@ -91,4 +117,5 @@ static inline void ms_switch_to(uint32_t mode)
     for (;;) { }
   }
   __asm volatile ("cpsie i" ::: "memory");
+#endif
 }

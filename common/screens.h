@@ -13,7 +13,7 @@
  * A burst of SCR_FLASH_MIN bytes within a few seconds starts FLASH; SCR_IDLE_DONE_MS of silence ends it.
  *
  * The including file must define SCR_MODE, then include this header once, and provide oled_write_span(), oled_contrast()
- * and oled_text_invalidate() in its OLED driver, plus a splash_art[1024] table (splash_art.h).                                      */
+ * and oled_text_invalidate() in its OLED driver. Everything is drawn in the OS' normal landscape direction (128 x 64).                */
 #pragma once
 #include "portrait.h"
 
@@ -48,56 +48,61 @@ typedef struct {
   uint8_t  sw;       /* SW2 is pressed */
 } scr_in_t;
 
-#include "splash_art.h"
+/* ---------- pieces of the flashing animation, laid out left to right: computer -> pipe -> our board -> pipe -> target ---------- */
+#define SCR_X_MON   0     /* computer     x 0..19   */
+#define SCR_X_PIPE1 21    /* first pipe   x 21..42  */
+#define SCR_X_DEV   43    /* our board    x 43..78  */
+#define SCR_X_PIPE2 79    /* second pipe  x 79..98  */
+#define SCR_X_TGT   99    /* target       x 99..126 */
 
-static const char *const scr_usb_txt[5] = { "USB WAITING", "USB CONNECTING", "USB READY", SCR_MODE ? "USB ACTIVE" : "PORT OPEN", "USB SUSPENDED" };
-
-/* ---------- pieces of the flashing animation: small computer -> our board -> target ---------- */
-static void scr_monitor(uint32_t f, int active, int my)
+static void scr_monitor(uint32_t f, int active, int cy)
 {
-  pg_rect(22, my, 41, my + 8, 1); pg_rect(24, my + 2, 39, my + 6, 0);
+  int mx = SCR_X_MON, my = cy - 5;
+  pg_rect(mx, my, mx + 19, my + 8, 1); pg_rect(mx + 2, my + 2, mx + 17, my + 6, 0);
   for (int k = 0; k < 2; k++) {
     int off = active ? (int)((f / 2 + (uint32_t)k * 3) % 5) : 0;
-    for (int x = 25 + off % 2; x < 38; x += 5) pg_rect(x, my + 3 + k * 2, x + 2 < 38 ? x + 2 : 38, my + 3 + k * 2, 1);
+    for (int x = mx + 3 + off % 2; x < mx + 16; x += 5) pg_rect(x, my + 3 + k * 2, x + 2 < mx + 16 ? x + 2 : mx + 16, my + 3 + k * 2, 1);
   }
-  if (active && (f / 3) % 2 == 0) pg_rect(36, my + 5, 38, my + 5, 1);
-  pg_rect(30, my + 9, 33, my + 9, 1); pg_rect(26, my + 10, 37, my + 10, 1);
+  if (active && (f / 3) % 2 == 0) pg_rect(mx + 14, my + 5, mx + 16, my + 5, 1);
+  pg_rect(mx + 8, my + 9, mx + 11, my + 9, 1); pg_rect(mx + 4, my + 10, mx + 15, my + 10, 1);
 }
-static void scr_pipe(int y0, int y1)
+static void scr_pipe(int x0, int x1, int cy)
 {
-  pg_rect(26, y0, 37, y0 + 2, 1);
-  pg_rect(29, y0 + 3, 29, y1 - 3, 1); pg_rect(34, y0 + 3, 34, y1 - 3, 1);
-  pg_rect(26, y1 - 2, 37, y1, 1);
-  pg_rect(27, y0 + 1, 28, y0 + 1, 0); pg_rect(35, y0 + 1, 36, y0 + 1, 0);
+  pg_rect(x0, cy - 6, x0 + 2, cy + 5, 1);
+  pg_rect(x0 + 3, cy - 3, x1 - 3, cy - 3, 1); pg_rect(x0 + 3, cy + 2, x1 - 3, cy + 2, 1);
+  pg_rect(x1 - 2, cy - 6, x1, cy + 5, 1);
+  pg_rect(x0 + 1, cy - 5, x0 + 1, cy - 4, 0); pg_rect(x0 + 1, cy + 3, x0 + 1, cy + 4, 0);
 }
-static void scr_packet(int cy)
+static void scr_packet(int cx, int cy)
 {
   static const uint8_t ab[4][2] = { {1, 2}, {0, 3}, {0, 3}, {1, 2} };
-  for (int dy = 0; dy < 4; dy++) for (int x = 30 + ab[dy][0]; x <= 30 + ab[dy][1]; x++) pg_put(x, cy - 2 + dy, 1);
+  for (int dx = 0; dx < 4; dx++) for (int y = cy - 2 + ab[dx][0]; y <= cy - 2 + ab[dx][1]; y++) pg_put(cx - 2 + dx, y, 1);
 }
-static void scr_device(int y0, int lit)          /* our board in the middle of the pipe */
+static void scr_device(int cy, int lit)          /* our board in the middle of the pipe */
 {
-  pg_outline(14, y0, 49, y0 + 27);
-  pg_rect(26, y0, 37, y0 + 3, 1); pg_rect(28, y0 + 1, 35, y0 + 2, 0);
-  pg_rect(26, y0 + 24, 37, y0 + 27, 1); pg_rect(28, y0 + 25, 35, y0 + 26, 0);
-  for (int y = y0 + 5; y < y0 + 23; y += 3) { pg_put(14, y, 1); pg_put(49, y, 1); pg_put(13, y, 1); pg_put(50, y, 1); }
-  pg_outline(24, y0 + 8, 39, y0 + 19);
-  if (lit) pg_rect(26, y0 + 10, 37, y0 + 17, 1);
-  else for (int x = 26; x < 38; x += 2) pg_put(x, y0 + 13, 1);
-  pg_outline(43, y0 + 5, 47, y0 + 9);
-  if (lit) pg_rect(44, y0 + 6, 46, y0 + 8, 1);
-  pg_put(17, y0 + 5, 1); pg_put(18, y0 + 5, 1);
+  int x0 = SCR_X_DEV, y0 = cy - 14;
+  pg_outline(x0, y0, x0 + 35, y0 + 27);
+  pg_rect(x0, y0 + 8, x0 + 3, y0 + 19, 1); pg_rect(x0 + 1, y0 + 10, x0 + 2, y0 + 17, 0);              /* data in  */
+  pg_rect(x0 + 32, y0 + 8, x0 + 35, y0 + 19, 1); pg_rect(x0 + 33, y0 + 10, x0 + 34, y0 + 17, 0);      /* data out */
+  for (int x = x0 + 6; x < x0 + 30; x += 3) { pg_put(x, y0, 1); pg_put(x, y0 - 1, 1); pg_put(x, y0 + 27, 1); pg_put(x, y0 + 28, 1); }
+  pg_outline(x0 + 10, y0 + 8, x0 + 25, y0 + 19);
+  if (lit) pg_rect(x0 + 12, y0 + 10, x0 + 23, y0 + 17, 1);
+  else for (int x = x0 + 12; x < x0 + 24; x += 2) pg_put(x, y0 + 13, 1);
+  pg_outline(x0 + 29, y0 + 4, x0 + 33, y0 + 8);
+  if (lit) pg_rect(x0 + 30, y0 + 5, x0 + 32, y0 + 7, 1);
+  pg_put(x0 + 4, y0 + 4, 1); pg_put(x0 + 5, y0 + 4, 1);
 }
-static void scr_target(int y0, int hit, int done)
+static void scr_target(int cy, int hit, int done)
 {
-  pg_outline(18, y0, 45, 118);
-  pg_rect(26, y0, 37, y0 + 3, 1); pg_rect(28, y0 + 1, 35, y0 + 2, 0);
-  for (int y = y0 + 5; y < 118; y += 3) { pg_put(18, y, 1); pg_put(45, y, 1); pg_put(17, y, 1); pg_put(46, y, 1); }
-  pg_outline(24, y0 + 6, 39, y0 + 15);
-  if (hit) pg_rect(26, y0 + 8, 37, y0 + 13, 1);
+  int x0 = SCR_X_TGT, y0 = cy - 10;
+  pg_outline(x0, y0, x0 + 27, y0 + 19);
+  pg_rect(x0, y0 + 4, x0 + 3, y0 + 15, 1); pg_rect(x0 + 1, y0 + 6, x0 + 2, y0 + 13, 0);
+  for (int x = x0 + 6; x < x0 + 26; x += 3) { pg_put(x, y0, 1); pg_put(x, y0 - 1, 1); pg_put(x, y0 + 19, 1); pg_put(x, y0 + 20, 1); }
+  pg_outline(x0 + 8, y0 + 4, x0 + 23, y0 + 15);
+  if (hit) pg_rect(x0 + 10, y0 + 6, x0 + 21, y0 + 13, 1);
   if (done) {
-    static const uint8_t ck[8][2] = { {27,109}, {28,110}, {29,111}, {30,110}, {31,109}, {32,108}, {33,107}, {34,106} };
-    for (int i = 0; i < 8; i++) { pg_put(ck[i][0], ck[i][1], 1); pg_put(ck[i][0], ck[i][1] + 1, 1); }
+    static const uint8_t ck[8][2] = { {11,9}, {12,10}, {13,11}, {14,10}, {15,9}, {16,8}, {17,7}, {18,6} };
+    for (int i = 0; i < 8; i++) { pg_put(x0 + ck[i][0], y0 + ck[i][1], 1); pg_put(x0 + ck[i][0], y0 + ck[i][1] + 1, 1); }
   }
 }
 static void scr_sparkle(int cx, int cy, uint32_t t)
@@ -114,92 +119,97 @@ static int scr_utoa(char *o, uint32_t v, int width)   /* zero-padded to width di
   while (n) o[len++] = t[--n];
   return len;
 }
+/* the chain: computer, pipe, board, pipe, target. Packets run through it; the board's chip lights while one passes through it. */
+static void scr_chain(uint32_t f, int cy, int active, int npk, int done)
+{
+  scr_monitor(f, active, cy);
+  scr_pipe(SCR_X_PIPE1, SCR_X_PIPE1 + 21, cy);
+  scr_pipe(SCR_X_PIPE2, SCR_X_PIPE2 + 19, cy);
+  int lit = 0, hit = 0;
+  if (active) for (uint32_t k = 0; k < (uint32_t)npk; k++) {
+    uint32_t t = (f * 2u + k * 9u) % (npk == 3 ? 27u : 20u);
+    if (t < 11u) scr_packet(SCR_X_PIPE1 + 6 + (int)t, cy);
+    else if (t < 17u) lit = 1;
+    else { int cx = SCR_X_PIPE2 + 7 + (int)(t - 17u); if (cx <= SCR_X_PIPE2 + 12) scr_packet(cx, cy); if (cx >= SCR_X_PIPE2 + 10) hit = 1; }
+  }
+  scr_device(cy, lit);
+  scr_target(cy, hit, done);
+}
 
 static void scr_draw_flash(uint32_t f, uint32_t sent_bytes)
 {
   pg_clear();
-  pg_text5(8, 3, "FLASHING", 1);
-  pg_text4(6, 12, "DO NOT UNPLUG", 1);
-  scr_monitor(f, 1, 20);
-  scr_pipe(33, 52);
-  scr_device(53, 0);
-  scr_pipe(81, 98);
-  int lit = 0, hit = 0;
-  for (uint32_t k = 0; k < 3; k++) {
-    uint32_t t = (f * 2u + k * 9u) % 27u;
-    if (t < 11u) scr_packet(38 + (int)t);
-    else if (t < 17u) lit = 1;
-    else { int cy = 88 + (int)(t - 17u); if (cy <= 93) scr_packet(cy); if (cy >= 91) hit = 1; }
-  }
-  if (lit) scr_device(53, 1);
-  scr_target(99, hit, 0);
+  pg_text5(2, 1, "FLASHING", 1, 1);
+  pg_text4(126 - pg_w4("DO NOT UNPLUG"), 3, "DO NOT UNPLUG", 1);
+  pg_rect(0, 10, 127, 10, 1);
+  scr_chain(f, 33, 1, 3, 0);
   char l[16]; int n = 0;
   { const char *s = "SENT "; while (*s) l[n++] = *s++; }
   uint32_t kb = sent_bytes / 1024u;
   if (kb < 1000u) { n += scr_utoa(l + n, kb, 3); l[n++] = ' '; l[n++] = 'K'; l[n++] = 'B'; }
   else { uint32_t mb10 = (sent_bytes / 104858u) % 1000u; n += scr_utoa(l + n, mb10 / 10u, 1); l[n++] = '.'; l[n++] = (char)('0' + mb10 % 10u); l[n++] = ' '; l[n++] = 'M'; l[n++] = 'B'; }
   l[n] = 0;
-  pg_text4(10, 121, l, 1);
+  pg_rect(0, 54, 127, 54, 1);
+  pg_c4(58, l);
 }
 static void scr_draw_done(uint32_t f)
 {
   pg_clear();
-  pg_text5(5, 3, "ALL DONE!", 1);
-  pg_text5(2, 13, "DISCONNECT", 1);
-  pg_text5(14, 22, "DEVICE", 1);
-  scr_monitor(f, 0, 30);
-  scr_pipe(42, 54);
-  scr_device(55, 0);
-  scr_pipe(83, 98);
-  scr_target(99, 0, 1);
-  static const uint8_t sp[4][2] = { {7, 100}, {56, 104}, {8, 115}, {55, 92} };
+  pg_c5(1, "ALL DONE!", 2);
+  pg_c5(18, "DISCONNECT DEVICE", 1);
+  scr_chain(f, 48, 0, 0, 1);
+  static const uint8_t sp[4][2] = { {8, 30}, {118, 28}, {114, 62}, {4, 62} };
   for (uint32_t k = 0; k < 4; k++) if ((f / 2 + k) % 3 == 0) scr_sparkle(sp[k][0], sp[k][1], f / 2 + k);
 }
 
 /* ---------- in-between screens ---------- */
 static void scr_draw_boot(uint32_t f, uint32_t pct)
 {
-  pg_clear();
-  pg_c5(3, "STARTING");
-  if (SCR_MODE) { pg_c5(13, "FLASHER"); pg_c5(22, "EMULATOR"); }
-  else          { pg_c5(13, "SERIAL"); pg_c5(22, "FLASHER"); }
-  scr_monitor(f, 1, 31);
-  scr_pipe(43, 54);
-  int lit = 0, hit = 0;
-  scr_device(55, 0);
-  scr_pipe(83, 98);
-  for (uint32_t k = 0; k < 2; k++) {
-    uint32_t t = (f * 2u + k * 9u) % 20u;
-    if (t < 5u) scr_packet(48 + (int)t);
-    else if (t < 11u) lit = 1;
-    else { int cy = 88 + (int)(t - 11u); if (cy <= 93) scr_packet(cy); if (cy >= 91) hit = 1; }
-  }
-  if (lit) scr_device(55, 1);
-  scr_target(99, hit, 0);
   (void)pct;
-  pg_text4(18, 121, "LOADING", 1);
-  for (uint32_t d = 0; d < (f / 3u) % 4u; d++) pg_put(47 + (int)d * 3, 125, 1);     /* animated dots */
+  pg_clear();
+  pg_c5(1, "STARTING", 2);
+  pg_c5(18, SCR_MODE ? "FLASHER EMULATOR" : "SERIAL FLASHER", 1);
+  pg_text4(51, 27, "LOADING", 1);
+  for (uint32_t d = 0; d < (f / 3u) % 4u; d++) pg_put(82 + (int)d * 3, 31, 1);                       /* animated dots */
+  scr_chain(f, 48, 1, 2, 0);
 }
 static void scr_draw_switch(uint32_t pct, int restarting)
 {
   pg_clear();
-  if (restarting) { pg_c5(52, "RESTARTING"); pg_c4(66, "PLEASE WAIT"); return; }
-  pg_c5(4, "SWITCHING");
-  pg_c5(14, SCR_MODE ? "TO UART" : "TO USBi");
-  pg_rect(18, 34, 45, 56, 1); pg_text5(23, 42, "SW2", 0);          /* the button, pressed */
-  pg_outline(4, 66, 59, 80);
-  pg_rect(6, 68, 6 + (int)((51u * pct) / 100u), 78, 1);
+  if (restarting) { pg_c5(18, "RESTARTING", 2); pg_c4(42, "PLEASE WAIT"); return; }
+  pg_c5(1, "SWITCHING", 2);
+  pg_c5(18, SCR_MODE ? "TO UART ADAPTER" : "TO USBi", 1);
+  pg_outline(4, 29, 123, 40);
+  pg_rect(6, 31, 6 + (int)((115u * pct) / 100u), 38, 1);
   char l[5]; int n = scr_utoa(l, pct, 1); l[n++] = '%'; l[n] = 0;
-  pg_c5(86, l);
-  pg_c4(100, "KEEP HOLDING");
-  pg_c4(108, "RELEASE");
-  pg_c4(114, "TO CANCEL");
+  pg_c5(43, l, 1);
+  pg_c4(52, "KEEP HOLDING TO SWITCH");
+  pg_c4(58, "RELEASE TO CANCEL");
 }
+/* pin guide: play box (USBi) or lightning box (UART), big name, pins, live USB line */
+static const uint32_t scr_bolt[22] = { 0x000000, 0x000000, 0x000000, 0x000600, 0x000600, 0x000E00, 0x000C00, 0x001C00, 0x003C00, 0x003F80, 0x007F80, 0x000F00, 0x000E00, 0x000E00, 0x000C00, 0x001800, 0x001800, 0x001000, 0x000000, 0x000000, 0x000000, 0x000000 };
 static void scr_draw_guide(uint8_t usb)
 {
-  pg_blit(splash_art);
-  pg_rect(0, 121, 63, 127, 0);
-  pg_c4(123, scr_usb_txt[usb > 4 ? 0 : usb]);
+  pg_clear();
+  pg_text5(2, 1, "STAPLEZ STUDIO", 1, 1);
+  pg_rect(0, 9, 127, 9, 1);
+  pg_rect(3, 13, 24, 34, 1);
+  if (SCR_MODE) for (int r = 0; r < 12; r++) { int half = r < 11 - r ? r : 11 - r; pg_rect(3 + 6, 13 + 5 + r, 3 + 6 + half + 1, 13 + 5 + r, 0); }   /* play triangle */
+  else for (int y = 0; y < 22; y++) for (int x = 0; x < 22; x++) if ((scr_bolt[y] >> (21 - x)) & 1) pg_put(3 + x, 13 + y, 0);                 /* lightning bolt */
+  pg_text5(27, 17, SCR_MODE ? "USBi" : "UART", 2, 1);
+  const char *sub = SCR_MODE ? "EMULATOR" : "ADAPTER", *sub2 = SCR_MODE ? "PJ26 BLUE PILL" : "FOR ESP32-CAM";
+  pg_text5(2 + (75 - pg_w5(sub, 1)) / 2, 37, sub, 1, 1);
+  pg_text4(2 + (75 - pg_w4(sub2)) / 2, 47, sub2, 1);
+  pg_rect(78, 11, 78, 51, 1);
+  static const char *const pins[2][7] = {
+    { "PA12 D+", "PA11 D-", "PB15 EN", "PB13 IO0", "PA3 RX", "PA2 TX", 0 },
+    { "PA7 MOSI", "PA6 MISO", "PA5 CLK", "PA4 CS", "PA3 RST", "PA1 SDA", "PA0 SCL" } };
+  for (int i = 0; i < 7 && pins[SCR_MODE][i]; i++) pg_text4(83, 11 + i * 6, pins[SCR_MODE][i], 1);
+  static const char *const st[5] = { "WAITING", "CONNECT", "READY", SCR_MODE ? "ACTIVE" : "PORT OPEN", "SUSPENDED" };
+  const char *stx = st[usb > 4 ? 0 : usb];
+  pg_text4(126 - pg_w4(stx), 3, stx, 1);                          /* USB state: right end of the header band */
+  pg_text4(2, 53, "TAP SW2: INFO", 1);                            /* the two button hints, same words in both modes */
+  pg_text4(2, 59, "HOLD SW2: SWITCH EMULATOR", 1);
 }
 
 /* ---------- state machine ---------- */

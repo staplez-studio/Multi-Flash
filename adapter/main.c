@@ -1,9 +1,9 @@
 /* PJ26 native-USB serial adapter for flashing an ESP32-CAM.  Pins used (all from the allowed list):
  *   PA11 = USB D-,  PA12 = USB D+  (needs an external 1.5 k resistor from PA12 to 3V3: the USB "I am here" pull-up)
  *   PA2  = USART2 TX -> cam U0R (GPIO3)       PA3 = USART2 RX <- cam U0T (GPIO1)
- *   PA4  = open-drain -> cam GPIO0 (pulled LOW while the PC asserts DTR only)   [auto boot-loader entry]
- *   PA5  = open-drain -> cam EN/reset pad (pulled LOW while the PC asserts RTS only) [optional wire]
- *   PB0  = OLED SCL, PB1 = OLED SDA (optional 1.3" SH1106 I2C status screen, 3V3 + GND)
+ *   PB13 = open-drain -> cam GPIO0 (pulled LOW while the PC asserts DTR only)   [auto boot-loader entry]
+ *   PB15 = open-drain -> cam EN/reset pad (pulled LOW while the PC asserts RTS only) [optional wire]
+ *   PB8  = OLED SCL, PB9 = OLED SDA (optional 1.3" SH1106 I2C status screen, 3V3 + GND)
  *   PB11 = blue LED (lit while bytes pass)
  * The PC sees a standard USB CDC serial port; baud, DTR and RTS follow what the PC program sets.
  * Clock: 8 MHz crystal x9 = 72 MHz, USB gets 48 MHz (PLL / 1.5). */
@@ -131,8 +131,8 @@ static void apply_line(void)
 {
     u8 io0, en;
     usbp_esp_pins(usb.dtr, usb.rts, &io0, &en);
-    GPIOA_BSRR = io0 ? (1u << (4 + 16)) : (1u << 4);   /* open-drain: low = pulled down, high = released */
-    GPIOA_BSRR = en  ? (1u << (5 + 16)) : (1u << 5);
+    GPIOB_BSRR = io0 ? (1u << (13 + 16)) : (1u << 13);   /* open-drain: low = pulled down, high = released */
+    GPIOB_BSRR = en  ? (1u << (15 + 16)) : (1u << 15);
     u32 baud = usb.baud < 1200 ? 1200 : (usb.baud > 2000000 ? 2000000 : usb.baud);
     U2_BRR = (36000000u + baud / 2u) / baud;
 }
@@ -321,10 +321,11 @@ void main_c(void)
     (void)have_oled;
 
     RCC_APB1ENR |= (1u << 17) | (1u << 23);            /* USART2, USB */
-    GPIOA_ODR |= (1u << 3) | (1u << 4) | (1u << 5);    /* RX pull-up; open-drain outputs idle released */
-    GPIOA_CRL = (GPIOA_CRL & ~(0xFFFFu << 8)) | (0xBu << 8) | (0x8u << 12) | (0x6u << 16) | (0x6u << 20);
-                /* PA2 AF push-pull, PA3 input pull-up, PA4/PA5 general open-drain 2 MHz (CNF=01 MODE=10 = 0x6) */
-    GPIOB_CRH = (GPIOB_CRH & ~(0xFu << 12)) | (0x2u << 12);   /* PB11 LED */
+    GPIOA_ODR |= (1u << 3);                            /* RX pull-up */
+    GPIOA_CRL = (GPIOA_CRL & ~(0xFFu << 8)) | (0xBu << 8) | (0x8u << 12);   /* PA2 AF push-pull, PA3 input pull-up */
+    GPIOB_BSRR = (1u << 13) | (1u << 15);              /* cam GPIO0 and EN idle released before they become outputs */
+    GPIOB_CRH = (GPIOB_CRH & ~((0xFu << 12) | (0xFu << 20) | (0xFu << 28))) | (0x2u << 12) | (0x6u << 20) | (0x6u << 28);
+                /* PB11 LED push-pull; PB13/PB15 general open-drain 2 MHz (CNF=01 MODE=10 = 0x6) */
 
     U2_BRR = 36000000u / 115200u;
     U2_CR1 = (1u << 13) | (1u << 3) | (1u << 2) | (1u << 5);  /* UE TE RE RXNEIE */
